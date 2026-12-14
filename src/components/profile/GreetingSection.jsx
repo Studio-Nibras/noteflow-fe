@@ -14,7 +14,7 @@ export default function GreetingSection({ name, learningPoint }) {
 
   return (
     <div className="mb-8 animate-in fade-in slide-in-from-bottom-3 duration-500">
-      <h1 className="text-4xl font-bold text-slate-800">Halo, {name}!</h1>
+      <h1 className="text-4xl font-bold text-slate-800">Hallow, {name}!</h1>
 
       <p className="mt-2 text-slate-500 italic">{quote}</p>
     </div>
