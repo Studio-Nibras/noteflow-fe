@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import { getQuizByWorkspace } from "../services/quizApi";
@@ -10,46 +10,115 @@ import QuizOptions from "../components/quiz-page/QuizOptions";
 import QuizNavigation from "../components/quiz-page/QuizNavigation";
 import QuizProgress from "../components/quiz-page/QuizProgress";
 
-const QUIZ_TIME = 10 * 60; // 10 menit
+const QUIZ_TIME = 10 * 60;
+
 export default function QuizPage() {
   const navigate = useNavigate();
 
   const [quiz, setQuiz] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  const workspaceId = localStorage.getItem("workspaceId");
+  const workspaceId = useMemo(() => localStorage.getItem("workspaceId"), []);
 
   const quizTitle = quiz?.title || "Quiz";
-  const questions = quiz?.questions || [];
+
+  const questions = useMemo(() => quiz?.questions || [], [quiz?.questions]);
 
   const letters = ["A", "B", "C", "D"];
+
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const question = questions[currentQuestion];
+
   const [answers, setAnswers] = useState({});
   const [finished, setFinished] = useState(false);
-
   const [timeLeft, setTimeLeft] = useState(QUIZ_TIME);
 
   useEffect(() => {
+    let cancelled = false;
+
     const fetchQuiz = async () => {
       try {
         const response = await getQuizByWorkspace(workspaceId);
 
-        setQuiz(response.data.quiz);
+        if (!cancelled) {
+          setQuiz(response.data.quiz);
+        }
       } catch (err) {
-        console.error(err);
+        if (!cancelled) {
+          console.error(err);
+        }
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     };
 
     fetchQuiz();
-  }, []);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId]);
+
+  const finishQuiz = useCallback(
+    async (force = false) => {
+      if (finished) return;
+
+      if (!force && !answers[question?.id]) {
+        alert("Pilih jawaban terakhir dulu bro 😆");
+        return;
+      }
+
+      setFinished(true);
+
+      let score = 0;
+
+      questions.forEach((q) => {
+        if (answers[q.id] === q.correctAnswer) {
+          score++;
+        }
+      });
+
+      const result = {
+        score,
+        total: questions.length,
+        percentage:
+          questions.length > 0
+            ? Math.round((score / questions.length) * 100)
+            : 0,
+        answers,
+        questions,
+      };
+
+      try {
+        await createHistory({
+          workspace_id: workspaceId,
+          title: quizTitle,
+          score,
+          total_question: questions.length,
+          percentage: result.percentage,
+        });
+      } catch (err) {
+        console.error("Gagal menyimpan history:", err);
+      }
+
+      localStorage.setItem("quiz-result", JSON.stringify(result));
+      navigate("/overview");
+    },
+    [
+      finished,
+      answers,
+      question?.id,
+      questions,
+      workspaceId,
+      quizTitle,
+      navigate,
+    ],
+  );
 
   useEffect(() => {
-    if (loading) return;
-
-    if (finished) return;
+    if (loading || finished) return;
 
     const interval = setInterval(() => {
       setTimeLeft((prev) => {
@@ -66,14 +135,14 @@ export default function QuizPage() {
   }, [loading, finished]);
 
   useEffect(() => {
-    if (loading) return;
+    if (loading || finished || timeLeft !== 0) return;
 
-    if (finished) return;
+    const timeout = setTimeout(() => {
+      void finishQuiz(true);
+    }, 0);
 
-    if (timeLeft === 0) {
-      finishQuiz();
-    }
-  }, [timeLeft, loading, finished]);
+    return () => clearTimeout(timeout);
+  }, [timeLeft, loading, finished, finishQuiz]);
 
   if (loading) {
     return (
@@ -96,6 +165,7 @@ export default function QuizPage() {
       alert("Pilih jawaban dulu bro 😆");
       return;
     }
+
     if (currentQuestion < questions.length - 1) {
       setCurrentQuestion((prev) => prev + 1);
     }
@@ -105,53 +175,6 @@ export default function QuizPage() {
     if (currentQuestion > 0) {
       setCurrentQuestion((prev) => prev - 1);
     }
-  };
-
-  const finishQuiz = async () => {
-    if (finished) return;
-
-    if (!answers[question.id]) {
-      alert("Pilih jawaban terakhir dulu bro 😆");
-      return;
-    }
-
-    setFinished(true);
-
-    let score = 0;
-
-    questions.forEach((q) => {
-      if (answers[q.id] === q.correctAnswer) {
-        score++;
-      }
-    });
-
-    const result = {
-      score,
-      total: questions.length,
-      percentage: Math.round((score / questions.length) * 100),
-      answers,
-      questions,
-    };
-
-    try {
-      await createHistory({
-        workspace_id: workspaceId,
-
-        title: quizTitle,
-
-        score,
-
-        total_question: questions.length,
-
-        percentage: result.percentage,
-      });
-    } catch (err) {
-      console.error("Gagal menyimpan history:", err);
-    }
-
-    localStorage.setItem("quiz-result", JSON.stringify(result));
-
-    navigate("/overview");
   };
 
   const minutes = String(Math.floor(timeLeft / 60)).padStart(2, "0");
@@ -170,6 +193,7 @@ export default function QuizPage() {
         <div className="mt-8">
           <QuizProgress current={currentQuestion} total={questions.length} />
         </div>
+
         <div className="mt-16">
           <QuizQuestion question={question.question} />
         </div>
@@ -182,10 +206,10 @@ export default function QuizPage() {
             option={`${letters[index]}. ${option}`}
             selected={answers[question.id] === letters[index]}
             onClick={() =>
-              setAnswers({
-                ...answers,
+              setAnswers((prev) => ({
+                ...prev,
                 [question.id]: letters[index],
-              })
+              }))
             }
           />
         ))}

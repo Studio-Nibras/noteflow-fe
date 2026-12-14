@@ -15,29 +15,40 @@ export default function WaitingRoom() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    if (!session) {
+    if (!session?.id) {
       navigate("/quiz");
       return;
     }
 
-    const interval = setInterval(async () => {
+    let cancelled = false;
+
+    const checkSession = async () => {
       try {
         const data = await getBattleSession(session.id);
 
-        if (data.session.status !== "waiting") {
-          clearInterval(interval);
-
-          navigate(`/quiz/battle/${session.id}`);
-        }
+        if (cancelled) return;
 
         setLoading(false);
-      } catch (err) {
-        console.error(err);
-      }
-    }, 3000);
 
-    return () => clearInterval(interval);
-  }, []);
+        if (data.session.status !== "waiting") {
+          navigate(`/quiz/battle/${session.id}`);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error(err);
+        }
+      }
+    };
+
+    checkSession();
+
+    const interval = setInterval(checkSession, 3000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [session, navigate]);
 
   return (
     <div className="mx-auto flex min-h-[70vh] max-w-3xl items-center justify-center">
@@ -53,15 +64,13 @@ export default function WaitingRoom() {
         <h2 className="mt-2 text-xl font-semibold">{guest?.full_name}</h2>
 
         <div className="mt-10 flex justify-center">
-          {loading ? (
-            <Loader2 className="animate-spin" size={36} />
-          ) : (
-            <Loader2 className="animate-spin" size={36} />
-          )}
+          <Loader2 className="animate-spin" size={36} />
         </div>
 
         <p className="mt-5 text-slate-500">
-          Menunggu pemain menerima undangan...
+          {loading
+            ? "Memeriksa status undangan..."
+            : "Menunggu pemain menerima undangan..."}
         </p>
 
         <Button

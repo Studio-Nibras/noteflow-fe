@@ -107,7 +107,6 @@ export default function Workspace() {
       const noteResponse = await createNote({
         title,
         plainText: currentNote.plainText,
-        userId,
       });
 
       const workspaceId = noteResponse?.data?.data?.id;
@@ -168,6 +167,25 @@ export default function Workspace() {
         }
 
         setUserId(data.session.user.id);
+
+        const saved = localStorage.getItem(
+          `current-note-${data.session.user.id}`,
+        );
+
+        if (saved) {
+          try {
+            const note = JSON.parse(saved);
+
+            setCurrentNote({
+              title: note.title || "",
+              content: note.content || "",
+              plainText: note.plainText || "",
+              updatedAt: note.updatedAt || null,
+            });
+          } catch (error) {
+            console.error("Failed to parse saved draft", error);
+          }
+        }
       } catch (error) {
         console.error(error);
         navigate("/");
@@ -176,26 +194,6 @@ export default function Workspace() {
 
     loadSession();
   }, [navigate]);
-
-  useEffect(() => {
-    if (!userId) return;
-
-    const saved = localStorage.getItem(`current-note-${userId}`);
-    if (!saved) return;
-
-    try {
-      const note = JSON.parse(saved);
-
-      setCurrentNote({
-        title: note.title || "",
-        content: note.content || "",
-        plainText: note.plainText || "",
-        updatedAt: note.updatedAt || null,
-      });
-    } catch (error) {
-      console.error("Failed to parse saved draft", error);
-    }
-  }, [userId]);
 
   useEffect(() => {
     if (!userId) return;

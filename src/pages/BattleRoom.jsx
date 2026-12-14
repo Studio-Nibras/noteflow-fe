@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 
 import { getBattleSession, submitBattle } from "../services/battleApi";
@@ -13,6 +13,7 @@ const QUIZ_TIME = 10 * 60;
 
 export default function BattleRoom() {
   const { sessionId } = useParams();
+  const navigate = useNavigate();
 
   const [session, setSession] = useState(null);
   const [quiz, setQuiz] = useState(null);
@@ -21,12 +22,10 @@ export default function BattleRoom() {
   const [currentQuestion, setCurrentQuestion] = useState(0);
   const [answers, setAnswers] = useState({});
   const [waiting, setWaiting] = useState(false);
-  const navigate = useNavigate();
   const [timeLeft, setTimeLeft] = useState(QUIZ_TIME);
+  const [submitted, setSubmitted] = useState(false);
 
   const letters = ["A", "B", "C", "D"];
-
-  const [submitted, setSubmitted] = useState(false);
 
   const formatTime = (seconds) => {
     const m = Math.floor(seconds / 60);
@@ -35,12 +34,56 @@ export default function BattleRoom() {
     return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
   };
 
+  const handleSubmit = useCallback(async () => {
+    if (submitted || !session?.id) return;
+
+    setSubmitted(true);
+
+    try {
+      const res = await submitBattle(session.id, { answers });
+
+      setSession(res.session);
+      setWaiting(true);
+    } catch (err) {
+      console.error(err);
+      setSubmitted(false);
+    }
+  }, [submitted, session, answers]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const fetchBattle = async () => {
+      try {
+        const res = await getBattleSession(sessionId);
+
+        if (cancelled) return;
+
+        setSession(res.session);
+        setQuiz(res.quiz);
+      } catch (err) {
+        if (!cancelled) console.error(err);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    fetchBattle();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId]);
+
   useEffect(() => {
     if (!quiz || submitted) return;
 
     if (timeLeft <= 0) {
-      handleSubmit();
-      return;
+      const timeout = setTimeout(() => {
+        void handleSubmit();
+      }, 0);
+
+      return () => clearTimeout(timeout);
     }
 
     const interval = setInterval(() => {
@@ -48,46 +91,32 @@ export default function BattleRoom() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, [timeLeft, quiz, submitted]);
+  }, [timeLeft, quiz, submitted, handleSubmit]);
 
   useEffect(() => {
-    const fetchBattle = async () => {
-      try {
-        const res = await getBattleSession(sessionId);
+    if (!waiting || !session?.id) return;
 
-        setSession(res.session);
+    let cancelled = false;
 
-        // nanti kita isi
-        setQuiz(res.quiz);
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchBattle();
-  }, []);
-
-  useEffect(() => {
-    if (!waiting) return;
-
-    const interval = setInterval(async () => {
+    const checkBattle = async () => {
       try {
         const res = await getBattleSession(session.id);
 
-        if (res.session.status === "finished") {
-          clearInterval(interval);
-
+        if (!cancelled && res.session.status === "finished") {
           navigate(`/quiz/battle/result/${session.id}`);
         }
       } catch (err) {
-        console.error(err);
+        if (!cancelled) console.error(err);
       }
-    }, 2000);
+    };
 
-    return () => clearInterval(interval);
-  }, [waiting]);
+    const interval = setInterval(checkBattle, 2000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [waiting, session?.id, navigate]);
 
   if (loading) {
     return (
@@ -97,7 +126,7 @@ export default function BattleRoom() {
     );
   }
 
-  if (!quiz) {
+  if (!quiz || !quiz.questions?.length) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         Quiz tidak ditemukan.
@@ -106,11 +135,10 @@ export default function BattleRoom() {
   }
 
   const questions = quiz.questions;
-
   const question = questions[currentQuestion];
 
   const next = () => {
-    if (answers[currentQuestion] == null) return;
+    if (!answers[question.id]) return;
 
     if (currentQuestion < questions.length - 1) {
       setCurrentQuestion((prev) => prev + 1);
@@ -123,46 +151,11 @@ export default function BattleRoom() {
     }
   };
 
-  const calculateScore = () => {
-    let score = 0;
-
-    questions.forEach((q, index) => {
-      if (answers[index] === q.answer) {
-        score++;
-      }
-    });
-
-    return score;
-  };
-
-  const handleSubmit = async () => {
-    if (submitted) return;
-
-    setSubmitted(true);
-
-    try {
-      const score = calculateScore();
-
-      const res = await submitBattle(session.id, {
-        score,
-      });
-
-      setSession(res.session);
-
-      setWaiting(true);
-
-    } catch (err) {
-      console.error(err);
-      setSubmitted(false);
-    }
-  };
-
   if (waiting) {
     return (
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <h1 className="text-3xl font-bold">Waiting Opponent...</h1>
-
           <p className="mt-3 text-gray-500">
             Menunggu lawan menyelesaikan quiz.
           </p>
@@ -193,12 +186,12 @@ export default function BattleRoom() {
           <QuizOptions
             key={index}
             option={`${letters[index]}. ${option}`}
-            selected={answers[currentQuestion] === letters[index]}
+            selected={answers[question.id] === letters[index]}
             onClick={() =>
-              setAnswers({
-                ...answers,
-                [currentQuestion]: letters[index],
-              })
+              setAnswers((prev) => ({
+                ...prev,
+                [question.id]: letters[index],
+              }))
             }
           />
         ))}

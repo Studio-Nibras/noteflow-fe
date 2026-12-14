@@ -16,23 +16,33 @@ export default function BattleLobby() {
   const [joiningId, setJoiningId] = useState(null);
 
   useEffect(() => {
-    fetchBattles();
+    let cancelled = false;
+
+    const loadBattles = async () => {
+      try {
+        const res = await getPendingBattles();
+
+        if (!cancelled) {
+          setSessions(res.sessions || []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error(err);
+          alert("Gagal mengambil daftar battle.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadBattles();
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
-
-  const fetchBattles = async () => {
-    try {
-      setLoading(true);
-
-      const res = await getPendingBattles();
-
-      setSessions(res.sessions || []);
-    } catch (err) {
-      console.error(err);
-      alert("Gagal mengambil daftar battle.");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const joinBattle = async (session) => {
     try {
@@ -43,7 +53,6 @@ export default function BattleLobby() {
       navigate(`/quiz/battle/${session.id}`);
     } catch (err) {
       console.error(err);
-
       alert(err.response?.data?.message || "Gagal bergabung ke battle.");
     } finally {
       setJoiningId(null);
@@ -52,9 +61,7 @@ export default function BattleLobby() {
 
   const filteredSessions = sessions.filter((session) => {
     const hostName = session.host?.full_name?.toLowerCase() || "";
-
     const quizTitle = session.quisis?.title?.toLowerCase() || "";
-
     const key = keyword.toLowerCase();
 
     return hostName.includes(key) || quizTitle.includes(key);
@@ -62,15 +69,12 @@ export default function BattleLobby() {
 
   return (
     <div className="mx-auto max-w-6xl">
-      {/* HEADER */}
-
       <div className="rounded-3xl bg-gradient-to-r from-red-500 to-orange-500 p-10 text-white">
         <div className="flex items-center gap-4">
           <Sword size={38} />
 
           <div>
             <h1 className="text-4xl font-bold">Battle Quiz</h1>
-
             <p className="mt-2 text-red-100">
               Bergabunglah ke battle yang sedang menunggu pemain.
             </p>
@@ -78,12 +82,9 @@ export default function BattleLobby() {
         </div>
       </div>
 
-      {/* SEARCH */}
-
       <div className="mt-10 rounded-3xl bg-white p-8 shadow-sm">
         <div className="mb-6 flex items-center gap-3">
           <Search />
-
           <h2 className="text-2xl font-bold">Cari Battle</h2>
         </div>
 
@@ -93,8 +94,6 @@ export default function BattleLobby() {
           onChange={(e) => setKeyword(e.target.value)}
         />
       </div>
-
-      {/* LIST */}
 
       <div className="mt-8 rounded-3xl bg-white p-8 shadow-sm">
         <h2 className="mb-8 text-2xl font-bold">Battle Tersedia</h2>
@@ -122,7 +121,7 @@ export default function BattleLobby() {
                   </div>
 
                   <div>
-                    <h3 className="font-semibold text-lg">
+                    <h3 className="text-lg font-semibold">
                       {session.host?.full_name || "Unknown Player"}
                     </h3>
 
@@ -132,7 +131,6 @@ export default function BattleLobby() {
 
                     <div className="mt-2 flex items-center gap-2">
                       <Wifi size={16} className="text-green-500" />
-
                       <span className="text-sm text-green-500">
                         Waiting Player
                       </span>

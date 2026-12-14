@@ -1,11 +1,6 @@
-import axios from "axios";
-
-const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL,
-});
+import api from "./api";
 
 export const transcribeAudio = async (formData) => {
   const response = await api.post("/stt/transcribe", formData);
-
   return response.data;
 };

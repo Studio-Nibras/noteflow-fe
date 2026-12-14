@@ -1,11 +1,9 @@
 import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { Search, UserRound } from "lucide-react";
 
 import Button from "../components/ui/Button";
-import { searchUsers } from "../services/battleApi";
-
-import { createBattle } from "../services/battleApi";
-import { useLocation, useNavigate } from "react-router-dom";
+import { searchUsers, createBattle } from "../services/battleApi";
 
 export default function FindPlayer() {
   const [keyword, setKeyword] = useState("");
@@ -17,21 +15,39 @@ export default function FindPlayer() {
 
   const quizId = location.state?.quizId;
 
-  const fetchUsers = async (value = "") => {
-    try {
-      setLoading(true);
+  useEffect(() => {
+    let cancelled = false;
 
-      const res = await searchUsers(value);
+    const timer = setTimeout(async () => {
+      try {
+        const res = await searchUsers(keyword);
 
-      setUsers(res.users || []);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
+        if (!cancelled) {
+          setUsers(res.users || []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error(err);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [keyword]);
 
   const handleInvite = async (guest) => {
+    if (!quizId) {
+      alert("Quiz tidak ditemukan. Silakan pilih quiz terlebih dahulu.");
+      return;
+    }
+
     try {
       const res = await createBattle({
         guestId: guest.id,
@@ -46,21 +62,9 @@ export default function FindPlayer() {
       });
     } catch (err) {
       console.error(err);
-      alert("Gagal mengirim undangan.");
+      alert(err.response?.data?.message || "Gagal mengirim undangan.");
     }
   };
-
-  useEffect(() => {
-    fetchUsers();
-  }, []);
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      fetchUsers(keyword);
-    }, 300);
-
-    return () => clearTimeout(timer);
-  }, [keyword]);
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -76,7 +80,10 @@ export default function FindPlayer() {
 
         <input
           value={keyword}
-          onChange={(e) => setKeyword(e.target.value)}
+          onChange={(e) => {
+            setLoading(true);
+            setKeyword(e.target.value);
+          }}
           placeholder="Cari nama..."
           className="w-full rounded-2xl border border-slate-300 py-4 pl-12 pr-4 outline-none focus:border-blue-500"
         />

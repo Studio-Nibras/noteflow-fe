@@ -15,30 +15,35 @@ export default function AppLayout() {
 
   const navigate = useNavigate();
 
-  const fetchPendingBattle = async () => {
-    try {
-      const res = await getPendingBattles();
-
-      if (!battleOpen && res.success && res.battles.length > 0) {
-        setBattle((prev) => {
-          if (prev?.id === res.battles[0].id) return prev;
-
-          setBattleOpen(true);
-          return res.battles[0];
-        });
-      }
-    } catch (err) {
-      console.error(err);
-    }
-  };
-
   useEffect(() => {
-    fetchPendingBattle();
+    let cancelled = false;
 
-    const interval = setInterval(fetchPendingBattle, 3000);
+    const handleResponse = (res) => {
+      if (cancelled || !res.success || !res.battles?.length) return;
 
-    return () => clearInterval(interval);
-  }, []);
+      const pendingBattle = res.battles[0];
+
+      if (battle?.id === pendingBattle.id) return;
+
+      setBattle(pendingBattle);
+      setBattleOpen(true);
+    };
+
+    const handleError = (err) => {
+      if (!cancelled) console.error(err);
+    };
+
+    getPendingBattles().then(handleResponse).catch(handleError);
+
+    const interval = setInterval(() => {
+      getPendingBattles().then(handleResponse).catch(handleError);
+    }, 3000);
+
+    return () => {
+      cancelled = true;
+      clearInterval(interval);
+    };
+  }, [battle?.id]);
 
   const handleAccept = async () => {
     try {

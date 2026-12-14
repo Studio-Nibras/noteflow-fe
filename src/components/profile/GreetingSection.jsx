@@ -1,5 +1,3 @@
-import { useMemo } from "react";
-
 const quotes = [
   "Knowledge grows when shared and practiced.",
   "Small progress every day leads to big results.",
@@ -9,13 +7,10 @@ const quotes = [
 ];
 
 export default function GreetingSection({ name, learningPoint }) {
-  const quote = useMemo(() => {
-    if (learningPoint === 0) {
-      return "Mulai kerjakan quiz pertamamu untuk mendapatkan Learning Points!";
-    }
-
-    return quotes[Math.floor(Math.random() * quotes.length)];
-  }, [learningPoint]);
+  const quote =
+    learningPoint === 0
+      ? "Mulai kerjakan quiz pertamamu untuk mendapatkan Learning Points!"
+      : quotes[Math.abs(learningPoint) % quotes.length];
 
   return (
     <div className="mb-8 animate-in fade-in slide-in-from-bottom-3 duration-500">

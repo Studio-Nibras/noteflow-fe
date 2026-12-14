@@ -18,36 +18,47 @@ export default function Profile() {
   const [showAccount, setShowAccount] = useState(false);
 
   useEffect(() => {
-    loadProfile();
-  }, []);
+    let cancelled = false;
 
-  const loadProfile = async () => {
-    try {
-      const { data: sessionData } = await authService.getSession();
+    const loadProfile = async () => {
+      try {
+        const { data: sessionData } = await authService.getSession();
+        const session = sessionData.session;
 
-      const session = sessionData.session;
+        if (!session) {
+          navigate("/landing");
+          return;
+        }
 
-      if (!session) {
-        navigate("/landing");
-        return;
+        const user = session.user;
+
+        const response = await getProfile({
+          userId: user.id,
+          email: user.email,
+          name: user.user_metadata?.full_name || user.email.split("@")[0],
+        });
+
+        if (!cancelled) {
+          setProfile(response.data.data);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          console.error(err);
+          alert("Gagal memuat profile.");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
+    };
 
-      const user = session.user;
+    loadProfile();
 
-      const response = await getProfile({
-        userId: user.id,
-        email: user.email,
-        name: user.user_metadata?.full_name || user.email.split("@")[0],
-      });
-
-      setProfile(response.data.data);
-    } catch (err) {
-      console.error(err);
-      alert("Gagal memuat profile.");
-    } finally {
-      setLoading(false);
-    }
-  };
+    return () => {
+      cancelled = true;
+    };
+  }, [navigate]);
 
   if (loading) {
     return (
