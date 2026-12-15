@@ -161,7 +161,7 @@ export default function WorkspaceBottomDock({
             ✨ Generating Mind Map...
           </div>
         ) : (
-          "✨ Generate Mind Map"
+          "Generate Mind Map"
         )}
       </Button>
     </footer>
